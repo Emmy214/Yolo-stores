@@ -103,6 +103,14 @@ section.active{display:block}
 .leg{display:flex;align-items:center;gap:4px;font-size:10px;color:#aac88a}
 .leg-dot{width:10px;height:10px;border-radius:2px}
 
+.cycle-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(200px,1fr));gap:12px;margin-bottom:14px}
+.cycle-card{background:#0f1923;border:2px solid #2d5a1b;border-radius:10px;padding:14px;text-align:center}
+.cycle-card.active{border-color:#6aaa3a;background:#162216}
+.cycle-period{font-size:11px;color:#6aaa3a;letter-spacing:1px;text-transform:uppercase;margin-bottom:8px}
+.cycle-dates{font-size:10px;color:#4a6a4a;margin-bottom:10px;line-height:1.4}
+.cycle-profit{font-size:22px;font-weight:bold;color:#6aaa3a;margin-bottom:4px}
+.cycle-days{font-size:9px;color:#4a6a4a}
+
 .toast{position:fixed;bottom:20px;left:50%;transform:translateX(-50%);background:#2d5a1b;color:#e8dcc8;padding:10px 22px;border-radius:20px;font-size:13px;z-index:999;opacity:0;transition:opacity .3s;pointer-events:none}
 .toast.show{opacity:1}
 </style>
@@ -119,6 +127,7 @@ section.active{display:block}
   <button onclick="showTab('record')" id="tab-record">📝 Record</button>
   <button onclick="showTab('inventory')" id="tab-inventory">📦 Inventory</button>
   <button onclick="showTab('history')" id="tab-history">📋 History</button>
+  <button onclick="showTab('cycles')" id="tab-cycles">📈 30-Day Cycles</button>
   <button onclick="showTab('products')" id="tab-products">➕ Products</button>
 </nav>
 
@@ -230,6 +239,16 @@ section.active{display:block}
   <div id="hist-empty" class="empty" style="display:none">📋 No records yet. Start recording sales!</div>
 </section>
 
+<section id="cycles">
+  <div class="card">
+    <div class="card-header">Gross Profit by 30-Day Period (Starting Apr 21, 2026)</div>
+    <div class="card-body">
+      <div id="cycles-empty" class="empty" style="display:none">📋 No 30-day cycles yet. Record sales to see cycles!</div>
+      <div id="cycles-grid" class="cycle-grid"></div>
+    </div>
+  </div>
+</section>
+
 <section id="products">
   <div class="card">
     <div class="card-header">Add New Product</div>
@@ -270,6 +289,7 @@ const OVERHEAD = 1417;
 const PK = "amawbia_products_v1";
 const HK = "amawbia_history_v1";
 const SK = "amawbia_stock_v1";
+const CYCLE_START = new Date(2026, 3, 21); // April 21, 2026
 
 function lp(){ try{return JSON.parse(localStorage.getItem(PK))||[];}catch{return[];} }
 function sp(d){ localStorage.setItem(PK,JSON.stringify(d)); }
@@ -304,6 +324,7 @@ function showTab(tab){
   if(tab==="history") renderHistory();
   if(tab==="inventory") renderInventory();
   if(tab==="products") renderProductList();
+  if(tab==="cycles") renderCycles();
 }
 
 function addProduct(){
@@ -588,6 +609,81 @@ function updateDashboard(){
   history.forEach(r=>{if(r.productRevs)Object.entries(r.productRevs).forEach(([k,v])=>{if(pTotals[k]!==undefined)pTotals[k]+=v;});});
   if(cProduct)cProduct.destroy();
   cProduct=new Chart(document.getElementById("product-chart"),{type:"bar",data:{labels:Object.keys(pTotals).map(n=>n.split(" ")[0]),datasets:[{label:"Revenue (₦)",data:Object.values(pTotals),backgroundColor:"rgba(106,170,58,0.7)",borderColor:"#6aaa3a",borderWidth:1}]},options:{plugins:{legend:{labels:{color:"#aac88a",font:{size:11}}}},scales:{x:{ticks:{color:"#4a6a4a"}},y:{ticks:{color:"#4a6a4a",callback:v=>"₦"+v.toLocaleString()},grid:{color:"#1f3a1f"}}},responsive:true}});
+}
+
+function renderCycles(){
+  const history=lh();
+  const grid=document.getElementById("cycles-grid");
+  const empty=document.getElementById("cycles-empty");
+  
+  if(!history.length){
+    empty.style.display="block";
+    grid.innerHTML="";
+    return;
+  }
+  
+  empty.style.display="none";
+  grid.innerHTML="";
+  
+  const cycles=[];
+  let periodNum=1;
+  
+  let cycleStart=new Date(CYCLE_START);
+  let cycleEnd=new Date(cycleStart);
+  cycleEnd.setDate(cycleEnd.getDate()+29);
+  
+  while(true){
+    const startStr=cycleStart.toISOString().split("T")[0];
+    const endStr=cycleEnd.toISOString().split("T")[0];
+    
+    const recordsInCycle=history.filter(r=>{
+      return r.date>=startStr && r.date<=endStr;
+    });
+    
+    if(recordsInCycle.length>0){
+      const grossProfit=recordsInCycle.reduce((sum,r)=>sum+(r.totalProfit||0),0);
+      const daysCount=recordsInCycle.length;
+      
+      cycles.push({
+        period:periodNum,
+        startDate:startStr,
+        endDate:endStr,
+        grossProfit:grossProfit,
+        daysRecorded:daysCount
+      });
+      
+      periodNum++;
+    }
+    
+    cycleStart.setDate(cycleStart.getDate()+30);
+    cycleEnd.setDate(cycleEnd.getDate()+30);
+    
+    if(cycleStart.getTime()>new Date().getTime()) break;
+  }
+  
+  if(cycles.length===0){
+    empty.style.display="block";
+    return;
+  }
+  
+  cycles.forEach((c,idx)=>{
+    const isLatest=idx===cycles.length-1;
+    const card=document.createElement("div");
+    card.className="cycle-card"+(isLatest?" active":"");
+    
+    const startD=new Date(c.startDate);
+    const endD=new Date(c.endDate);
+    const startFmt=startD.toLocaleDateString("en-NG",{month:"short",day:"numeric"});
+    const endFmt=endD.toLocaleDateString("en-NG",{month:"short",day:"numeric",year:"numeric"});
+    
+    card.innerHTML=`
+      <div class="cycle-period">Period ${c.period}</div>
+      <div class="cycle-dates">${startFmt} — ${endFmt}</div>
+      <div class="cycle-profit">${fmt(c.grossProfit)}</div>
+      <div class="cycle-days">${c.daysRecorded} day${c.daysRecorded!==1?"s":""} recorded</div>
+    `;
+    grid.appendChild(card);
+  });
 }
 
 function renderHistory(){
