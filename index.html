@@ -195,8 +195,8 @@ section.active{display:block}
         <div class="sum-card"><div class="sum-lbl">Days</div><div class="sum-val c-light" id="h-days">0</div></div>
         <div class="sum-card"><div class="sum-lbl">Total Revenue</div><div class="sum-val c-light" id="h-trev">₦0</div></div>
         <div class="sum-card"><div class="sum-lbl">Total Gross</div><div class="sum-val c-green" id="h-gpro">₦0</div></div>
-        <div class="sum-card"><div class="sum-lbl">Total Net</div><div class="sum-val c-green" id="h-npro">₦0</div></div>
-        <div class="sum-card"><div class="sum-lbl">Avg Daily</div><div class="sum-val c-green" id="h-avg">₦0</div></div>
+        <div class="sum-card"><div class="sum-lbl">Total Restocked</div><div class="sum-val c-yellow" id="h-npro">₦0</div></div>
+        <div class="sum-card"><div class="sum-lbl">Avg Daily Gross</div><div class="sum-val c-green" id="h-avg">₦0</div></div>
       </div>
     </div>
   </div>
@@ -694,16 +694,18 @@ function renderHistory(){
   emptyEl.style.display="none";sumCard.style.display="block";
   const tRev=history.reduce((s,r)=>s+r.totalRevenue,0);
   const tGro=history.reduce((s,r)=>s+r.totalProfit,0);
-  const tNet=history.reduce((s,r)=>s+r.netProfit,0);
+  const tRk=history.reduce((s,r)=>s+(r.totalRestock||0),0);
   document.getElementById("h-days").textContent=history.length;
   document.getElementById("h-trev").textContent=fmt(tRev);
   document.getElementById("h-gpro").textContent=fmt(tGro);
-  document.getElementById("h-npro").textContent=fmt(tNet);
-  document.getElementById("h-avg").textContent=fmt(history.length?tNet/history.length:0);
+  document.getElementById("h-npro").textContent=fmt(tRk);
+  document.getElementById("h-avg").textContent=fmt(history.length?tGro/history.length:0);
   listEl.innerHTML=history.map((r,idx)=>`
     <div class="trans-item">
-      <div><div class="trans-lbl">${r.date}</div><div class="trans-date">Rev: ${fmt(r.totalRevenue)} • Gross: ${fmt(r.totalProfit)}</div></div>
-      <div class="trans-amt" style="color:${r.netProfit>=8000?"#6aaa3a":r.netProfit>=5000?"#e8c43a":"#e84a3a"}">Net: ${fmt(r.netProfit)}</div>
+      <div>
+        <div class="trans-lbl">${r.date}</div>
+        <div class="trans-date">Rev: ${fmt(r.totalRevenue)} • Gross: ${fmt(r.totalProfit)} • Restock: ${fmt(r.totalRestock||0)}</div>
+      </div>
     </div>
   `).join("");
 }
